@@ -48,6 +48,6 @@ Parámetros de enlace: `?totem=T1&dest=U&acc=1&kiosk=1`. `kiosk=1` reinicia la i
 
 El código fuente del proyecto se distribuye bajo la [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
 
-Copyright (C) 2026 [TU NOMBRE O USUARIO DE GITHUB]
+Copyright (C) 2026 Isidora Cortes Cataldo
 
 Los datos geográficos de `src/data/campus-data.json` y del respaldo `osm-usm-vina.json` provienen de OpenStreetMap (© colaboradores de OpenStreetMap) y se mantienen bajo la licencia [ODbL](https://www.openstreetmap.org/copyright), independiente de la licencia del código.
