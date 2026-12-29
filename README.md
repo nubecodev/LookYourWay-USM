@@ -22,7 +22,7 @@ El respaldo `osm-usm-vina.json` permanece en la raíz. `npm run build:data` lee 
 
 ## Validación y compilación
 
-- `npm run verify:routes`: comprueba 3 tótems × todos los destinos × 2 modos, incluida la ausencia de escaleras en las rutas de movilidad reducida.
+- `npm run verify:routes`: comprueba todos los pares de origen y destino entre tótems, edificios, espacios y servicios en ambos modos, incluida la ausencia de escaleras en las rutas de movilidad reducida.
 - `npm run build`: revisa TypeScript y genera `dist/` con Vite y el Service Worker.
 - `npm run preview`: sirve la compilación para probar la instalación PWA y su caché offline. PWA y GPS requieren HTTPS o `localhost`.
 
@@ -42,7 +42,7 @@ Los horarios de servicios son **referenciales** y están definidos en `src/data/
 - `src/services/`: interfaz asíncrona de datos locales.
 - `src/pages/` y `src/components/`: mapa, navegación, panel de información y diálogos.
 
-Parámetros de enlace: `?totem=T1&dest=U&acc=1&kiosk=1`. `kiosk=1` reinicia la interfaz tras 2 minutos sin actividad. La ruta `/info` presenta avisos y horarios en una pantalla dedicada.
+Parámetros de enlace: `?from=U&dest=LIB&acc=1&kiosk=1`. `from` admite cualquier tótem, edificio, espacio o servicio; los enlaces antiguos con `?totem=T1` siguen funcionando. `kiosk=1` reinicia la interfaz tras 2 minutos sin actividad. La ruta `/info` presenta avisos y horarios en una pantalla dedicada.
 
 ## Licencia y atribuciones
 

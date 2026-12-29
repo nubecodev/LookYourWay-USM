@@ -47,3 +47,18 @@ export function findRoute(data:CampusData,from:string,to:string,accessible=false
     avoidedStairs:accessible?shortest?.used.filter(e=>e.hasStairs).length||0:0,extraMeters:accessible?+(selected.meters-(shortest?.meters||selected.meters)).toFixed(1):0,
     proposed:selected.used.filter(e=>e.proposed).length,steps:instructions(selected.ids,points,selected.used)}
 }
+
+export function nearestNode(data:CampusData,point:Point,destination:string,accessible=false):string|null {
+  const adjacency=new Map<string,string[]>(data.graph.nodes.map(node=>[node.id,[]]))
+  for(const edge of data.graph.edges){
+    if(accessible&&edge.hasStairs)continue
+    adjacency.get(edge.a)?.push(edge.b)
+    adjacency.get(edge.b)?.push(edge.a)
+  }
+  if(!adjacency.has(destination))return null
+  const reachable=new Set([destination]),queue=[destination]
+  for(let i=0;i<queue.length;i++)for(const next of adjacency.get(queue[i])||[])if(!reachable.has(next)){reachable.add(next);queue.push(next)}
+  let closest:string|null=null,distance=Infinity
+  for(const node of data.graph.nodes){if(!reachable.has(node.id))continue;const delta=(node.x-point.x)**2+(node.z-point.z)**2;if(delta<distance){distance=delta;closest=node.id}}
+  return closest
+}
