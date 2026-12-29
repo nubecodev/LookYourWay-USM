@@ -1,7 +1,9 @@
 {
-  "totems": {},
+  "totems": {
+    "T1": { "lat": -33.0358196, "lon": -71.4853889 }
+  },
   "entrances": {},
-  "markAsStairs": [],
+  "markAsStairs": ["edge-12842275933-12842275934"],
   "markAsAccessible": [],
   "removeEdges": [],
   "customPaths": []
