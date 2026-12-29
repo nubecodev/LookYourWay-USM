@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { distance, distanceToBoundary, pointInPolygon, segmentCrossesPolygonInterior, segmentInsidePolygon } from './geometry.mjs'
 
 const source = path.resolve('osm-usm-vina.json')
 if (!fs.existsSync(source)) throw new Error(`Falta el respaldo OSM local: ${source}`)
@@ -8,15 +9,32 @@ const nodes = new Map(elements.filter(e => e.type === 'node').map(e => [e.id, e]
 const ways = new Map(elements.filter(e => e.type === 'way').map(e => [e.id, e]))
 const relations = elements.filter(e => e.type === 'relation')
 const origin = { lat: -33.0366, lon: -71.4867 }
+const overridesFile = path.resolve('src/data/campus-overrides.json')
+const overrides = fs.existsSync(overridesFile) ? JSON.parse(fs.readFileSync(overridesFile, 'utf8')) : {}
+const coordinate = (value, description) => {
+  if (!value || !Number.isFinite(value.lat) || !Number.isFinite(value.lon) || Math.abs(value.lat) > 90 || Math.abs(value.lon) > 180) throw new Error(`Coordenadas inválidas en ${description}`)
+  return value
+}
+for (const [id, value] of Object.entries(overrides.totems || {})) coordinate(value, `totems.${id}`)
+for (const [id, value] of Object.entries(overrides.entrances || {})) coordinate(value, `entrances.${id}`)
+for (const key of ['markAsStairs', 'markAsAccessible', 'removeEdges', 'customPaths']) if (!Array.isArray(overrides[key] || [])) throw new Error(`${key} debe ser un array`)
+const stairsOverrides = new Set((overrides.markAsStairs || []).map(String))
+const accessibleOverrides = new Set((overrides.markAsAccessible || []).map(String))
+const removeOverrides = new Set((overrides.removeEdges || []).map(String))
+for (const id of stairsOverrides) if (accessibleOverrides.has(id)) throw new Error(`La arista o vía ${id} figura como escalera y accesible a la vez`)
 const cos = Math.cos(origin.lat * Math.PI / 180)
 const project = p => ({ x: +((p.lon - origin.lon) * 111320 * cos).toFixed(2), z: +((origin.lat - p.lat) * 111320).toFixed(2) })
 const point = id => { const n = nodes.get(id); return n ? project(n) : null }
 const coords = w => (w.nodes || []).map(point).filter(Boolean)
 const center = polygon => polygon.reduce((a, p) => ({ x: a.x + p.x / polygon.length, z: a.z + p.z / polygon.length }), { x: 0, z: 0 })
-const dist = (a, b) => Math.hypot(a.x-b.x, a.z-b.z)
+const dist = distance
 const campusWay = ways.get(155042564)
 if (!campusWay) throw new Error('No se encontró el polígono del campus way 155042564')
 const campus = coords(campusWay)
+const insideCampus = p => pointInPolygon(p, campus)
+const checkOverridePoint = (p, description) => {if(!insideCampus(p)&&distanceToBoundary(p,campus)>8)throw new Error(`${description} queda a más de 8 m fuera del campus`);return p}
+const gateIds = new Set([...nodes.values()].filter(n => ['gate', 'lift_gate'].includes(n.tags?.barrier) && n.tags?.access !== 'no' && n.tags?.foot !== 'no' && distanceToBoundary(project(n), campus) <= 8).map(n => String(n.id)))
+const insideSegment = (a, b, aId, bId) => segmentInsidePolygon(a, b, campus, gateIds.has(String(aId)) || gateIds.has(String(bId)) ? 8 : 0)
 const bounds = campus.reduce((b,p) => ({minX:Math.min(b.minX,p.x),maxX:Math.max(b.maxX,p.x),minZ:Math.min(b.minZ,p.z),maxZ:Math.max(b.maxZ,p.z)}), {minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity})
 const nearby = p => p && p.x >= bounds.minX-45 && p.x <= bounds.maxX+45 && p.z >= bounds.minZ-45 && p.z <= bounds.maxZ+45
 const title = t => t?.name || t?.['building:name'] || t?.ref || ''
@@ -62,29 +80,67 @@ const solar = relations.filter(r => /PMGD PFV UTFSM Viña del Mar/i.test(r.tags?
 // OSM nodes are preserved as graph vertices. Endpoint welding is limited to nearby pedestrian endpoints.
 const graphNodes = new Map()
 const edges = []
-const edgeKeys = new Set()
+const edgeById = new Map()
 const endpointIds = new Set()
 function ensure(id,p) { if (!graphNodes.has(id)) graphNodes.set(id,{id,...p}) }
-function edge(a,b,hasStairs=false,kind='osm',proposed=false) {
+function edge(a,b,hasStairs=false,kind='osm',proposed=false,osmWayId,extra={}) {
   if (a===b || !graphNodes.has(a) || !graphNodes.has(b)) return
-  const key=[a,b].sort().join('|') + `|${hasStairs ? 'stairs' : 'level'}`; if(edgeKeys.has(key)) return
-  edgeKeys.add(key); edges.push({a,b,meters:+dist(graphNodes.get(a),graphNodes.get(b)).toFixed(2),hasStairs,kind,proposed})
+  const id=`edge-${[a,b].sort().join('-')}`
+  if(removeOverrides.has(id)||osmWayId!==undefined&&removeOverrides.has(String(osmWayId)))return
+  const existing=edgeById.get(id)
+  if(existing){existing.hasStairs ||= hasStairs;return existing}
+  const created={id,a,b,meters:+dist(graphNodes.get(a),graphNodes.get(b)).toFixed(2),hasStairs,kind,proposed,...(osmWayId?{osmWayId}:{}),...extra}
+  edges.push(created);edgeById.set(id,created);return created
 }
 for (const w of ways.values()) {
   const h=w.tags?.highway
-  if (!['service','footway','path','steps','pedestrian'].includes(h)) continue
-  const ids=(w.nodes||[]).filter(id => nearby(point(id)))
+  if (!['service','footway','path','steps','pedestrian'].includes(h) || w.tags?.area === 'yes') continue
+  const ids=w.nodes||[]
   if (ids.length<2) continue
-  for (const id of ids) ensure(String(id),point(id))
-  for (let i=1;i<ids.length;i++) edge(String(ids[i-1]),String(ids[i]),h==='steps',h)
-  endpointIds.add(String(ids[0])); endpointIds.add(String(ids.at(-1)))
+  for (let i=1;i<ids.length;i++) {
+    const a=point(ids[i-1]),b=point(ids[i])
+    if(!a||!b||!insideSegment(a,b,ids[i-1],ids[i]))continue
+    ensure(String(ids[i-1]),a);ensure(String(ids[i]),b)
+    edge(String(ids[i-1]),String(ids[i]),h==='steps',h,false,w.id)
+  }
 }
-const graphList = [...graphNodes.values()]
+const degree=new Map([...graphNodes.keys()].map(id=>[id,0]))
+for(const e of edges){degree.set(e.a,degree.get(e.a)+1);degree.set(e.b,degree.get(e.b)+1)}
+for(const [id,count] of degree)if(count===1)endpointIds.add(id)
 const endpoints=[...endpointIds].map(id=>graphNodes.get(id))
 for (let i=0;i<endpoints.length;i++) for(let j=i+1;j<endpoints.length;j++) {
   const a=endpoints[i], b=endpoints[j]
-  if(dist(a,b)>0.2 && dist(a,b)<2.5) edge(a.id,b.id,false,'weld')
+  if(dist(a,b)>0.2 && dist(a,b)<2.5 && insideSegment(a,b,a.id,b.id) && !buildings.some(building=>segmentCrossesPolygonInterior(a,b,building.polygon))) edge(a.id,b.id,false,'weld')
 }
+const sourceNodes=[...graphNodes.values()]
+const customPathIds=new Set()
+for(const custom of overrides.customPaths || []){
+  if(typeof custom.id!=='string'||!custom.id.trim()||customPathIds.has(custom.id)||typeof custom.name!=='string'||!custom.name.trim()||!Array.isArray(custom.points)||custom.points.length<2||typeof custom.hasStairs!=='boolean'||typeof custom.verified!=='boolean')throw new Error('customPaths requiere id y name únicos/no vacíos, points (2+), hasStairs y verified')
+  customPathIds.add(custom.id)
+  const points=custom.points.map((p,i)=>project(coordinate(p,`customPaths.${custom.id}.points[${i}]`)))
+  if(points.some(p=>!insideCampus(p)))throw new Error(`customPaths.${custom.id} sale del perímetro del campus`)
+  const ids=points.map((p,i)=>{const id=`custom-${custom.id}-${i}`;if(graphNodes.has(id))throw new Error(`Nodo duplicado: ${id}`);ensure(id,p);return id})
+  for(let i=1;i<ids.length;i++)edge(ids[i-1],ids[i],custom.hasStairs,'custom_path',false,undefined,{name:custom.name,customPathId:custom.id,verified:custom.verified})
+  for(const index of [0,ids.length-1]){
+    const p=graphNodes.get(ids[index])
+    const candidates=sourceNodes.filter(n=>insideSegment(p,n,p.id,n.id)).sort((a,b)=>dist(p,a)-dist(p,b))
+    const nearestFree=candidates.find(n=>!buildings.some(building=>segmentCrossesPolygonInterior(p,n,building.polygon)))
+    const nearest=nearestFree||candidates[0]
+    if(!nearest)throw new Error(`No hay nodo del grafo al que soldar customPaths.${custom.id}`)
+    edge(p.id,nearest.id,false,'custom_weld',false,undefined,{name:`Acceso a ${custom.name}`,customPathId:custom.id,verified:custom.verified})
+  }
+}
+const matchesOverride=(entry,values)=>values.has(entry.id)||(entry.osmWayId!==undefined&&values.has(String(entry.osmWayId)))
+for(let i=edges.length-1;i>=0;i--){
+  const entry=edges[i]
+  if(matchesOverride(entry,removeOverrides)){edges.splice(i,1);edgeById.delete(entry.id);continue}
+  if(matchesOverride(entry,stairsOverrides)&&matchesOverride(entry,accessibleOverrides))throw new Error(`Override contradictorio en ${entry.id}: escalera y accesible`)
+  if(matchesOverride(entry,stairsOverrides))entry.hasStairs=true
+  if(matchesOverride(entry,accessibleOverrides))entry.hasStairs=false
+}
+const activeNodeIds=new Set(edges.flatMap(entry=>[entry.a,entry.b]))
+for(const id of graphNodes.keys())if(!activeNodeIds.has(id))graphNodes.delete(id)
+const graphList = [...graphNodes.values()]
 console.log('Red inicial:', graphList.length, 'nodos;', edges.length, 'tramos')
 function components(accessible) {
   const adj=new Map(graphList.map(n=>[n.id,[]]))
@@ -100,17 +156,24 @@ while(true) {
   const groups=components(true)
   if(groups.length===1) break
   const main=groups[0].map(id=>graphNodes.get(id))
-  let best=null
+  const candidates=[]
   for(const group of groups.slice(1)) for(const id of group) {
     const a=graphNodes.get(id)
-    for(const b of main) {const d=dist(a,b);if(!best || d<best.d)best={a,b,d}}
+    for(const b of main) candidates.push({a,b,d:dist(a,b)})
   }
-  if(!best) break
-  edge(best.a.id,best.b.id,false,'proposed_connector',true)
+  candidates.sort((a,b)=>a.d-b.d)
+  const onCampus=({a,b})=>!edgeById.has(`edge-${[a.id,b.id].sort().join('-')}`)&&insideSegment(a,b,a.id,b.id)
+  const best=candidates.find(candidate=>onCampus(candidate)&&!buildings.some(building=>segmentCrossesPolygonInterior(candidate.a,candidate.b,building.polygon)))||candidates.find(onCampus)
+  if(!best) throw new Error('Hay componentes aislados sin un conector dentro del campus; revisa los caminos y overrides')
+  if(!edge(best.a.id,best.b.id,false,'proposed_connector',true))throw new Error(`No se pudo unir ${best.a.id} con ${best.b.id}; revisa removeEdges`)
   bridges++
   if(bridges>100) throw new Error('Demasiados componentes de caminos aislados')
 }
-function nearest(p) { let best=null; for(const n of graphList){const d=dist(p,n);if(!best||d<best.d)best={n,d}} return best?.n }
+function nearest(p,preferVisible=false) {
+  const candidates=graphList.map(n=>({n,d:dist(p,n)})).sort((a,b)=>a.d-b.d)
+  if(!preferVisible)return candidates[0]?.n
+  return candidates.find(({n})=>insideSegment(p,n,undefined,n.id)&&!buildings.some(building=>segmentCrossesPolygonInterior(p,n,building.polygon)))?.n||candidates[0]?.n
+}
 const plaza=spaces.find(s=>s.name==='Plaza Cívica')?.center || project({lat:-33.03618,lon:-71.48658})
 const c2=buildings.find(b=>b.code==='C2')?.center || project({lat:-33.03764,lon:-71.48670})
 const u=buildings.find(b=>b.code==='U')?.center || c2
@@ -120,9 +183,9 @@ const requested = [
   ['T2','Plaza Cívica · sector P–H–A–G',plaza],
   ['T3','Talleres e Informática · C1–C2–U',workshop]
 ]
-const totems=requested.map(([id,name,target])=>{const n=nearest(target);return{id,name,point:{x:n.x,z:n.z},node:n.id}})
+const totems=requested.map(([id,name,target])=>{const override=overrides.totems?.[id],position=override?checkOverridePoint(project(override),`totems.${id}`):target,n=nearest(position,Boolean(override));return{id,name,point:override?position:{x:n.x,z:n.z},node:n.id}})
 const destinations=[]
-function addDestination(id,name,p,kind,sourceId) {if(!p)return;const n=nearest(p);if(!n)return; destinations.push({id,name,kind,point:p,node:n.id,sourceId})}
+function addDestination(id,name,p,kind,sourceId) {if(!p)return;const entrance=overrides.entrances?.[id],position=entrance?checkOverridePoint(project(entrance),`entrances.${id}`):p,n=nearest(position,Boolean(entrance));if(!n)return; destinations.push({id,name,kind,point:position,node:n.id,sourceId})}
 const needed=['A','B','C','C1','C2','D','E','F','G','H','J','M','P','R','S','U']
 for(const code of needed) {
   const b=buildings.find(b=>b.code===code)
@@ -142,6 +205,8 @@ for(const [id,label,wayId] of [['FUT','Cancha de Fútbol',155042609],['PARK','Es
   if(poly?.length)addDestination(id,label,center(poly),'place',`way-${wayId}`)
 }
 if(needed.some(id=>!destinations.some(d=>d.id===id))) throw new Error(`Faltan edificios: ${needed.filter(id=>!destinations.some(d=>d.id===id)).join(', ')}`)
+for(const id of Object.keys(overrides.totems||{}))if(!totems.some(totem=>totem.id===id))throw new Error(`Tótem desconocido en overrides: ${id}`)
+for(const id of Object.keys(overrides.entrances||{}))if(!destinations.some(destination=>destination.id===id))throw new Error(`Destino desconocido en overrides.entrances: ${id}`)
 // Keep only proposed links needed to reach a selected destination from the totems.
 const targets=[...totems,...destinations].map(p=>p.node)
 function targetsConnected(){

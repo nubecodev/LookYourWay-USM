@@ -1,6 +1,6 @@
 export type Point = { x: number; z: number }
 export type GraphNode = Point & { id: string }
-export type GraphEdge = { a: string; b: string; meters: number; hasStairs: boolean; kind: string; proposed: boolean }
+export type GraphEdge = { a: string; b: string; meters: number; hasStairs: boolean; kind: string; proposed: boolean; id?: string; osmWayId?: number; name?: string; verified?: boolean; customPathId?: string }
 export type Place = { id: string; name: string; point: Point; node: string; kind?: string; sourceId?: string }
 export type Building = { id: string; name: string; code?: string; polygon: Point[]; center: Point; levels: number; kind: string; tags: Record<string,string> }
 export type Space = { id: string; name: string; kind: string; polygon: Point[]; center: Point; tags: Record<string,string> }

@@ -51,7 +51,7 @@ export class CampusEngine {
     const id=hit?.object.userData.destination as string|undefined
     if(id)this.onSelect(id)
   }
-  constructor(private host:HTMLElement,data:CampusData,onSelect:(id:string)=>void){
+  constructor(private host:HTMLElement,data:CampusData,onSelect:(id:string)=>void,private debug=false){
     this.data=data;this.onSelect=onSelect
     this.scene.background=new THREE.Color(0xdcebf2)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2))
@@ -83,6 +83,12 @@ export class CampusEngine {
     const geometry=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(p.x,terrainHeight(p)+0.35,p.z)))
     const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color,linewidth:width}));this.scene.add(line);this.pathMeshes.push(line);return line
   }
+  private debugLine(a:Point,b:Point,color:number,radius=0.7){
+    const start=new THREE.Vector3(a.x,terrainHeight(a)+1.2,a.z),end=new THREE.Vector3(b.x,terrainHeight(b)+1.2,b.z)
+    if(start.distanceToSquared(end)<0.001)return
+    const mesh=new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(start,end),1,radius,6,false),new THREE.MeshBasicMaterial({color,depthTest:false,depthWrite:false}))
+    mesh.renderOrder=3;this.scene.add(mesh)
+  }
   private label(text:string,p:Point,height=8,className='map-label'){
     const el=document.createElement('span');el.className=className;el.textContent=text
     const obj=new CSS2DObject(el);obj.position.set(p.x,terrainHeight(p)+height,p.z);this.scene.add(obj);return obj
@@ -103,8 +109,9 @@ export class CampusEngine {
     for(const road of this.data.roads)this.line(road.points,0x8c9eaa)
     const nodeMap=new Map(this.data.graph.nodes.map(n=>[n.id,n]))
     for(const edge of this.data.graph.edges){const a=nodeMap.get(edge.a),b=nodeMap.get(edge.b);if(!a||!b)continue
+      if(this.debug)this.debugLine(a,b,edge.proposed?0xea580c:edge.hasStairs?0xdc2626:0x16a34a,edge.proposed||edge.hasStairs?1:0.65)
       if(edge.hasStairs){this.addStairs(a,b);const m=this.label('🪜',{x:(a.x+b.x)/2,z:(a.z+b.z)/2},7,'stairs-label');m.visible=false;this.stepMarkers.push(m)}
-      else this.line([a,b],edge.proposed?0xc87556:C.path,edge.proposed?2:1)
+      else if(!this.debug)this.line([a,b],edge.proposed?0xc87556:C.path,edge.proposed?2:1)
     }
     for(const building of this.data.buildings){
       const height=Math.max(5,building.levels*3.5),base=terrainHeight(building.center)
@@ -128,6 +135,14 @@ export class CampusEngine {
       touchTarget.userData.destination=totem.id
       this.scene.add(touchTarget);this.pickableMeshes.push(touchTarget)
       this.label(totem.id,totem.point,13,'totem-label')
+    }
+    if(this.debug)for(const destination of this.data.destinations){
+      const entry=nodeMap.get(destination.node)
+      if(!entry)continue
+      this.debugLine(destination.point,entry,0x7c3aed,0.35)
+      const marker=new THREE.Mesh(new THREE.SphereGeometry(2.5,10,8),new THREE.MeshBasicMaterial({color:0x7c3aed,depthTest:false,depthWrite:false}))
+      marker.position.set(entry.x,terrainHeight(entry)+3,entry.z);marker.renderOrder=4;this.scene.add(marker)
+      this.label(destination.id,entry,7,'debug-entry-label')
     }
     for(const object of this.objects) {
       if(object instanceof THREE.Mesh)object.userData.baseColor=(object.material as THREE.MeshStandardMaterial).color.getHex()

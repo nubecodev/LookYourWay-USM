@@ -21,6 +21,7 @@ export function MapPage(){
   const map=useRef<MapHandle|null>(null),splitRef=useRef<HTMLDivElement>(null)
   const {origin,destination,accessible,contrast,largeText,voice,route,gps,setOrigin,setDestination,setRoute,setContrast,setLargeText,setVoice,setGps,reset}=useCampusStore()
   const kiosk=new URLSearchParams(location.search).get('kiosk')==='1'
+  const debug=new URLSearchParams(location.search).get('debug')==='1'
   useEffect(()=>{void getCampusData().then(setData)},[])
   const allPlaces=useMemo(()=>data?[...data.totems,...data.destinations]:[],[data])
   const originPlace=allPlaces.find(p=>p.id===origin),destinationPlace=allPlaces.find(p=>p.id===destination)
@@ -54,7 +55,7 @@ export function MapPage(){
     <div className="workspace" ref={splitRef} style={{'--split':`${split}%`} as React.CSSProperties}>
       <section className="map-pane" aria-labelledby="map-heading">
         <div className="map-topbar"><div><span className="eyebrow">EXPLORA EL CAMPUS</span><h1 id="map-heading">Tu camino empieza aquí<span>.</span></h1><p>Mapa 3D · Rutas desde cualquier edificio o tótem</p></div><button className="tour-btn" onClick={()=>setTour(true)}>Tour 360° <ArrowUpRight size={17}/></button></div>
-        <div className="map-stage">{data?<CampusMap3D ref={map} data={data}/>:<div className="map-loading">Cargando mapa del campus…</div>}{data&&<><div className="map-legend"><span><i className="legend-dot route"/> Ruta {accessible?'sin escaleras':'general'}</span><span><i className="legend-dot proposed"/> Conector propuesto</span></div><MapControls map={map}/></>}</div>
+        <div className="map-stage">{data?<CampusMap3D ref={map} data={data} debug={debug}/>:<div className="map-loading">Cargando mapa del campus…</div>}{data&&<><div className="map-legend">{debug?<><span><i className="legend-dot debug-path"/> Sendero</span><span><i className="legend-dot debug-stairs"/> Escalera</span><span><i className="legend-dot debug-proposed"/> Conector</span><span><i className="legend-dot debug-entry"/> Entrada</span></>:<><span><i className="legend-dot route"/> Ruta {accessible?'sin escaleras':'general'}</span><span><i className="legend-dot proposed"/> Conector propuesto</span></>}</div><MapControls map={map}/></>}</div>
         <div className="map-footer"><span><MapPinned size={17}/> Basado en OpenStreetMap · USM Sede Viña</span><span>Los conectores propuestos requieren revisión en terreno.</span></div>
       </section>
       <div className="splitter" role="separator" aria-orientation="vertical" aria-label="Cambiar ancho de paneles" tabIndex={0} onPointerDown={startDrag} onKeyDown={e=>{if(e.key==='ArrowLeft')setSplit(v=>Math.max(40,v-2));if(e.key==='ArrowRight')setSplit(v=>Math.min(78,v+2))}}><span/></div>

@@ -4,7 +4,7 @@ import { useCampusStore } from '../../store/useCampusStore'
 import type { CampusData, Point } from '../../types/campus'
 
 export type MapHandle={zoom:(factor:number)=>void;top:()=>void;reset:()=>void;rotate:(value:boolean)=>void;focus:(p:Point)=>void}
-export const CampusMap3D=forwardRef<MapHandle,{data:CampusData}>(function CampusMap3D({data},ref){
+export const CampusMap3D=forwardRef<MapHandle,{data:CampusData;debug?:boolean}>(function CampusMap3D({data,debug=false},ref){
   const host=useRef<HTMLDivElement>(null),engine=useRef<CampusEngine|null>(null)
   useImperativeHandle(ref,()=>({zoom:f=>engine.current?.zoom(f),top:()=>engine.current?.top(),reset:()=>engine.current?.reset(),rotate:v=>engine.current?.rotate(v),focus:p=>engine.current?.focus(p)}),[])
   useEffect(()=>{
@@ -16,7 +16,7 @@ export const CampusMap3D=forwardRef<MapHandle,{data:CampusData}>(function Campus
         state.setMapPickMode('destination')
       }else state.setDestination(id)
     }
-    const current=new CampusEngine(host.current,data,onSelect)
+    const current=new CampusEngine(host.current,data,onSelect,debug)
     engine.current=current
     const places=new Map([...data.totems,...data.destinations].map(place=>[place.id,place]))
     type StoreState=ReturnType<typeof useCampusStore.getState>
@@ -34,6 +34,6 @@ export const CampusMap3D=forwardRef<MapHandle,{data:CampusData}>(function Campus
     sync(useCampusStore.getState())
     const unsubscribe=useCampusStore.subscribe(sync)
     return()=>{unsubscribe();current.dispose();if(engine.current===current)engine.current=null}
-  },[data])
+  },[data,debug])
   return <div className="map-canvas" ref={host} role="region" aria-label="Mapa tridimensional interactivo del campus. Toca o haz clic en un edificio o tótem para elegir origen o destino según el control de navegación." />
 })

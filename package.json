@@ -8,6 +8,7 @@
     "dev": "vite --host 0.0.0.0",
     "build:data": "node scripts/build-campus-data.mjs",
     "verify:routes": "node scripts/verify-routes.mjs",
+    "export:geojson": "node scripts/export-geojson.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0"
   },

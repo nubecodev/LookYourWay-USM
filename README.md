@@ -23,6 +23,7 @@ El respaldo `osm-usm-vina.json` permanece en la raíz. `npm run build:data` lee 
 ## Validación y compilación
 
 - `npm run verify:routes`: comprueba todos los pares de origen y destino entre tótems, edificios, espacios y servicios en ambos modos, incluida la ausencia de escaleras en las rutas de movilidad reducida.
+- `npm run export:geojson`: crea `.local-notes/debug-graph.geojson` para revisar la red sobre una imagen satelital en geojson.io. El archivo queda excluido de Git.
 - `npm run build`: revisa TypeScript y genera `dist/` con Vite y el Service Worker.
 - `npm run preview`: sirve la compilación para probar la instalación PWA y su caché offline. PWA y GPS requieren HTTPS o `localhost`.
 
@@ -30,7 +31,13 @@ Para desplegar, publica el contenido de `dist/` en un hosting estático con fall
 
 ## Datos y límites de accesibilidad
 
-La red procede de OSM. El generador suelda extremos próximos y conserva los **3 conectores propuestos** necesarios para que todos los destinos seleccionables tengan ruta sin escaleras. Estos conectores no prueban que exista una rampa, una pendiente apta, ancho libre ni transitabilidad. La app los advierte en cada ruta que los utiliza y requiere verificación presencial antes de presentarlos como rutas accesibles certificadas. El modelo de relieve es ilustrativo, no una medición topográfica.
+La red procede de OSM. El generador suelda extremos próximos y conserva los conectores propuestos necesarios para que todos los destinos seleccionables tengan ruta sin escaleras. Estos conectores no prueban que exista una rampa, una pendiente apta, ancho libre ni transitabilidad. La app los advierte en cada ruta que los utiliza y requiere verificación presencial antes de presentarlos como rutas accesibles certificadas. El modelo de relieve es ilustrativo, no una medición topográfica.
+
+### Revisión y corrección de rutas
+
+Ejecuta `npm run verify:routes` para ver aristas que cruzan edificios, nodos fuera del campus, conectores propuestos, rodeos anómalos y puertas alejadas de la red. Ejecuta `npm run export:geojson` y abre `.local-notes/debug-graph.geojson` en geojson.io para contrastar esos tramos con la capa satelital. Con `?debug=1`, el mapa 3D muestra senderos verdes, escaleras rojas, conectores naranjas y nodos de entrada morados.
+
+Registra las correcciones verificadas en `src/data/campus-overrides.json` y vuelve a ejecutar `npm run build:data`, `npm run verify:routes` y `npm run export:geojson`. Usa coordenadas WGS84 (`lat`, `lon`) en `totems` para reubicar un tótem y en `entrances` para fijar la puerta de un destino por su ID. `markAsStairs`, `markAsAccessible` y `removeEdges` aceptan IDs de arista (`edge-…`) o IDs de vía OSM. `customPaths` acepta objetos con `id`, `name`, `hasStairs`, `verified` y al menos dos puntos `{ "lat": ..., "lon": ... }`. No edites `campus-data.json` a mano: el generador lo reemplaza.
 
 Los horarios de servicios son **referenciales** y están definidos en `src/data/campus-info.ts`; el estado Abierto/Cerrado se calcula con hora de Chile. La aplicación no envía alertas de emergencia ni reportes: `submitReporteAccesibilidad` está preparado como interfaz para conectar un backend futuro. El tour 360° externo requiere conexión.
 
