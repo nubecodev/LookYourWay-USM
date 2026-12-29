@@ -33,3 +33,20 @@
 .high-contrast .select-wrap:focus-within,.high-contrast .search-wrap:focus-within,.high-contrast .swap-btn:focus-visible,.high-contrast .destination-chip:focus-visible{outline-color:#ffe500}
 .large-text .route-title{font-size:1em}
 .large-text .origin-status,.large-text .origin-tag{font-size:1em}
+.origin-label{display:block;max-width:min(260px,70vw);padding:6px 10px;border:2px solid #fff;border-radius:8px;background:#073b74;color:#fff;font-size:12px;font-weight:900;line-height:1.3;text-align:center;white-space:normal;box-shadow:0 3px 10px #0008;pointer-events:none}
+.high-contrast .origin-label{background:#ffe500;color:#000;border-color:#000;box-shadow:0 0 0 2px #ffe500,0 3px 10px #000}
+.large-text .origin-label{font-size:16px;padding:8px 12px}
+.map-pick-control{min-width:0;margin:0 0 15px;padding:0;border:0}
+.map-pick-control legend{padding:0;margin-bottom:7px;color:#3b5668;font-size:11px;font-weight:900}
+.map-pick-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #d2e1e8;border-radius:10px;background:#eaf1f5}
+.map-pick-options button{min-height:40px;padding:7px 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#36566a;font-size:12px;font-weight:800}
+.map-pick-options button:hover{background:#d9e8ee}
+.map-pick-options button.active{background:#073b74;color:#fff;box-shadow:0 2px 6px #123c5d33}
+.map-pick-hint{margin:-7px 0 13px;color:#075b56;font-size:11px;font-weight:700;line-height:1.4}
+.high-contrast .map-pick-control legend,.high-contrast .map-pick-hint{color:#ffe500}
+.high-contrast .map-pick-options{background:#000;border-color:#fff}
+.high-contrast .map-pick-options button{color:#fff}
+.high-contrast .map-pick-options button:hover{background:#333;color:#fff}
+.high-contrast .map-pick-options button.active,.high-contrast .map-pick-options button.active:hover{background:#ffe500;color:#000;border-color:#ffe500}
+.large-text .map-pick-control legend,.large-text .map-pick-hint,.large-text .map-pick-options button{font-size:1em}
+@media(max-width:600px){.origin-label{max-width:180px;padding:5px 7px;font-size:10px}.large-text .origin-label{font-size:14px}.map-pick-options button{min-height:44px}}

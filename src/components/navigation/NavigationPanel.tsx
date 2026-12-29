@@ -4,12 +4,20 @@ import { useCampusStore } from '../../store/useCampusStore'
 import type { CampusData } from '../../types/campus'
 const serviceOrder=['FAB','GYM','LIB','CAS','CAFE','KIO','IMP','RREE','PLAZA','PATIO','FUT','MULTI','BASK','PARK']
 export function NavigationPanel({data}:{data:CampusData}){
-  const [search,setSearch]=useState(''),origin=useCampusStore(s=>s.origin),destination=useCampusStore(s=>s.destination),gps=useCampusStore(s=>s.gps),setOrigin=useCampusStore(s=>s.setOrigin),setDestination=useCampusStore(s=>s.setDestination),swapOriginDestination=useCampusStore(s=>s.swapOriginDestination)
+  const [search,setSearch]=useState(''),origin=useCampusStore(s=>s.origin),destination=useCampusStore(s=>s.destination),gps=useCampusStore(s=>s.gps),mapPickMode=useCampusStore(s=>s.mapPickMode),setOrigin=useCampusStore(s=>s.setOrigin),setDestination=useCampusStore(s=>s.setDestination),setMapPickMode=useCampusStore(s=>s.setMapPickMode),swapOriginDestination=useCampusStore(s=>s.swapOriginDestination)
   const buildings=useMemo(()=>data.destinations.filter(p=>p.kind==='building').sort((a,b)=>a.id.localeCompare(b.id,'es',{numeric:true})),[data])
   const services=useMemo(()=>data.destinations.filter(p=>p.kind!=='building').sort((a,b)=>{const ai=serviceOrder.indexOf(a.id),bi=serviceOrder.indexOf(b.id);return (ai<0?Infinity:ai)-(bi<0?Infinity:bi)||a.name.localeCompare(b.name,'es')}),[data])
   const matches=useMemo(()=>[...data.totems,...buildings,...services].filter(p=>`${p.id} ${p.name}`.toLocaleLowerCase('es').includes(search.toLocaleLowerCase('es'))),[data,buildings,services,search])
   return <section className="nav-section" aria-labelledby="navigate-heading">
     <div className="section-heading"><span className="eyebrow">01 / TU RECORRIDO</span><h2 id="navigate-heading">¿A dónde vamos?</h2><p>Elige tu punto de partida y destino.</p></div>
+    <fieldset className="map-pick-control">
+      <legend>Al tocar el mapa elegir:</legend>
+      <div className="map-pick-options">
+        <button type="button" className={mapPickMode==='destination'?'active':''} aria-pressed={mapPickMode==='destination'} onClick={()=>setMapPickMode('destination')}>Destino</button>
+        <button type="button" className={mapPickMode==='origin'?'active':''} aria-pressed={mapPickMode==='origin'} onClick={()=>setMapPickMode('origin')}>Origen</button>
+      </div>
+    </fieldset>
+    {mapPickMode==='origin'&&<p className="map-pick-hint" role="status">Toca un edificio o tótem en el mapa para elegir tu punto de partida.</p>}
     <label className="field-label" htmlFor="origin">Estás en</label>
     <div className="select-wrap"><MapPin size={19}/><select id="origin" value={origin} onChange={e=>setOrigin(e.target.value)}>
       {(gps||origin==='GPS')&&<optgroup label="Mi ubicación"><option value="GPS">GPS · {gps?'Mi ubicación actual':'Activa tu ubicación para iniciar'}</option></optgroup>}
